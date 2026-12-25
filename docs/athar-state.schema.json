@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "athar-state.schema.json",
+  "title": "Athar unified record and patch",
+  "$defs": {
+    "source": {"enum": ["web", "claude", "chatgpt", "gemini", "calendar", "sheets", "notion"]},
+    "chapter": {"enum": ["vision", "planning", "school_lead", "career", "spirit", "health", "family", "finance", "joy", "inner", "home"]},
+    "context": {"enum": ["shift_school", "family_visit", "home_ops", "fitness", "ministry_cal"]},
+    "date": {"type": "string", "format": "date"},
+    "meta": {
+      "type": "object",
+      "required": ["id", "updated_at", "device_id", "source", "version"],
+      "properties": {
+        "id": {"type": "string", "minLength": 8, "maxLength": 64},
+        "created_at": {"type": "string", "format": "date-time"},
+        "updated_at": {"type": "string", "format": "date-time"},
+        "device_id": {"type": "string"},
+        "source": {"$ref": "#/$defs/source"},
+        "origin_id": {"type": "string", "description": "id in the source of record, prevents duplicates"},
+        "version": {"type": "integer", "minimum": 1},
+        "deleted_at": {"type": ["string", "null"], "format": "date-time"},
+        "manual_lock": {"type": "array", "items": {"type": "string"}, "description": "fields edited by hand; an assistant may only propose a change to them"}
+      }
+    },
+    "item": {
+      "type": "object",
+      "required": ["meta", "type", "title", "chapter_tag"],
+      "properties": {
+        "meta": {"$ref": "#/$defs/meta"},
+        "type": {"enum": ["task", "priority", "slot", "event", "note", "habit", "goal"]},
+        "title": {"type": "string", "minLength": 1, "maxLength": 200},
+        "chapter_tag": {"$ref": "#/$defs/chapter"},
+        "context_tags": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/context"}},
+        "due": {"anyOf": [{"$ref": "#/$defs/date"}, {"type": "null"}]},
+        "time": {"type": ["string", "null"], "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"},
+        "status": {"enum": ["open", "done", "cancelled"]},
+        "parent_id": {"type": ["string", "null"], "description": "goal chain: year, quarter, month, week, day"}
+      },
+      "additionalProperties": false
+    },
+    "day": {
+      "type": "object",
+      "required": ["meta", "date"],
+      "properties": {
+        "meta": {"$ref": "#/$defs/meta"},
+        "date": {"$ref": "#/$defs/date"},
+        "water_cups": {"type": ["integer", "null"], "minimum": 0, "maximum": 30},
+        "sleep_hours": {"type": ["number", "null"], "minimum": 0, "maximum": 16},
+        "weight_kg": {"type": ["number", "null"], "minimum": 20, "maximum": 300},
+        "mood": {"type": ["integer", "null"], "minimum": 1, "maximum": 5},
+        "gratitude": {"type": ["string", "null"], "maxLength": 600},
+        "prayers": {"type": "object", "propertyNames": {"enum": ["fajr", "dhuhr", "asr", "maghrib", "isha"]}, "additionalProperties": {"enum": ["on_time", "late", null]}},
+        "habits": {"type": "object", "description": "habit id to state; a missing key means not logged, not missed", "additionalProperties": {"enum": ["done", "missed", "rest"]}}
+      },
+      "additionalProperties": false
+    },
+    "op": {
+      "oneOf": [
+        {"type": "object", "required": ["op", "title", "chapter_tag"], "properties": {"op": {"const": "add_task"}, "title": {"type": "string", "minLength": 1, "maxLength": 200}, "chapter_tag": {"$ref": "#/$defs/chapter"}, "context_tags": {"type": "array", "items": {"$ref": "#/$defs/context"}}, "due": {"$ref": "#/$defs/date"}}, "additionalProperties": false},
+        {"type": "object", "required": ["op", "date", "slot", "title"], "properties": {"op": {"const": "set_priority"}, "date": {"$ref": "#/$defs/date"}, "slot": {"enum": [1, 2, 3]}, "title": {"type": "string", "maxLength": 200}}, "additionalProperties": false},
+        {"type": "object", "required": ["op", "date", "metric", "value"], "properties": {"op": {"const": "log_metric"}, "date": {"$ref": "#/$defs/date"}, "metric": {"enum": ["water_cups", "sleep_hours", "weight_kg"]}, "value": {"type": "number", "minimum": 0, "maximum": 300}}, "additionalProperties": false},
+        {"type": "object", "required": ["op", "chapter_tag", "text"], "properties": {"op": {"const": "add_note"}, "chapter_tag": {"$ref": "#/$defs/chapter"}, "text": {"type": "string", "minLength": 1, "maxLength": 1000}}, "additionalProperties": false},
+        {"type": "object", "required": ["op", "id"], "properties": {"op": {"const": "complete_task"}, "id": {"type": "string"}}, "additionalProperties": false}
+      ]
+    },
+    "patch": {
+      "type": "object",
+      "required": ["request_id", "source", "device_id", "ops"],
+      "properties": {
+        "request_id": {"type": "string", "minLength": 8, "description": "same id twice is applied once"},
+        "source": {"$ref": "#/$defs/source"},
+        "device_id": {"type": "string"},
+        "base_version": {"type": "integer"},
+        "dry_run": {"type": "boolean", "default": false},
+        "ops": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"$ref": "#/$defs/op"}}
+      },
+      "additionalProperties": false
+    },
+    "change": {
+      "type": "object",
+      "required": ["at", "source", "record_id", "field", "before", "after"],
+      "properties": {"at": {"type": "string", "format": "date-time"}, "source": {"$ref": "#/$defs/source"}, "device_id": {"type": "string"}, "record_id": {"type": "string"}, "field": {"type": "string"}, "before": {}, "after": {}, "status": {"enum": ["applied", "proposed", "rejected", "undone"]}}
+    }
+  },
+  "type": "object",
+  "required": ["schema_version", "items", "days"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "items": {"type": "array", "items": {"$ref": "#/$defs/item"}},
+    "days": {"type": "array", "items": {"$ref": "#/$defs/day"}},
+    "changelog": {"type": "array", "items": {"$ref": "#/$defs/change"}}
+  }
+}
