@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#733f59"><title>الإعلان الصوتي | أثر</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap">
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:22px;background:#fbedea;color:#442936;font-family:Cairo,Tajawal,"Noto Naskh Arabic",Amiri,sans-serif;text-align:center}main{width:min(100%,410px);padding:28px 25px;border:1px solid #e4c9bf;border-radius:28px;background:#fffaf5;box-shadow:0 14px 50px #78465314}.brand{font-size:30px;color:#8d4562;font-weight:800;margin:0}h1{font-size:21px;line-height:1.5;margin:10px 0 16px}label{display:block;font-weight:700;text-align:right}input{width:100%;font:600 16px Cairo,sans-serif;margin:6px 0 12px;border:1px solid #dabfc5;background:#fff;padding:10px;border-radius:12px;min-height:48px;color:#442936}.muted{color:#795a66;font-size:14px;margin:10px 0}.count{font-size:23px;font-weight:800;color:#733f59;min-height:35px;margin:6px 0;font-variant-numeric:tabular-nums}button{font:700 16px Cairo,Tajawal,sans-serif;border:0;cursor:pointer;border-radius:14px;padding:13px 18px;width:100%;min-height:50px;margin-top:10px}button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #b58d57;outline-offset:3px}.primary{background:#733f59;color:white}.secondary{background:#f6e5eb;color:#733f59}button:disabled{opacity:.6;cursor:default}#status{background:#f6e9e8;border-radius:12px;padding:12px;font-size:14px;min-height:48px;margin:18px 0 6px}a{display:inline-block;margin-top:18px;color:#733f59;font-size:14px}
+</style></head>
+<body><main>
+<p class="brand">أثر</p><h1>الإعلان الصوتي</h1>
+<label for="date">موعد الإعلان — بتوقيت الكويت</label><input type="datetime-local" id="date" required>
+<div class="count" id="count" aria-live="off">—</div>
+<button class="primary" id="arm">تفعيل الإعلان الصوتي</button><button class="secondary" id="test">تجربة الصوت الآن</button><button class="secondary" id="stop" hidden>إلغاء الموعد</button>
+<p id="status" role="status">اختاري الموعد وفعّلي الصوت.</p>
+<p class="muted">خلّي الصفحة مفتوحة والشاشة شغالة. إذا قفلتي الشاشة أو خرجتي من المتصفح، قد لا يشتغل الإعلان. هذه تجربة داخل أثر، وليست إشعار آيفون في الخلفية.</p>
+<a href="./">الرجوع إلى أجندة أثر</a>
+</main><script>
+(()=>{'use strict';
+const q=id=>document.getElementById(id),synth=window.speechSynthesis;
+const supported=!!synth&&typeof SpeechSynthesisUtterance==='function';
+let target=0,armed=false,ready=false,lock=null,utterance=null,finished=false;
+const status=t=>q('status').textContent=t;
+function kwValue(ms){const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kuwait',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(ms));let p={};parts.forEach(x=>p[x.type]=x.value);return p.year+'-'+p.month+'-'+p.day+'T'+p.hour+':'+p.minute;}
+const param=Date.parse(new URLSearchParams(location.search).get('at')||'');q('date').value=kwValue(Number.isFinite(param)?param:Math.ceil((Date.now()+120000)/60000)*60000);
+function speak(message,started,done,error){if(!supported){error?.();return;}const u=new SpeechSynthesisUtterance(message);utterance=u;u.lang='ar-KW';u.rate=.9;u.volume=1;const voices=synth.getVoices();const arabic=voices.find(v=>/^ar[-_]KW$/i.test(v.lang))||voices.find(v=>/^ar(?:[-_]|$)/i.test(v.lang));if(arabic)u.voice=arabic;u.onstart=()=>started?.();u.onend=()=>{utterance=null;done?.();};u.onerror=()=>{utterance=null;error?.();};try{synth.speak(u);}catch{utterance=null;error?.();}}
+async function keepAwake(){if(!armed||document.hidden||!navigator.wakeLock||lock)return;try{lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>{lock=null;});}catch{}}
+function release(){if(lock){lock.release().catch(()=>{});lock=null;}}
+function reset(){armed=false;ready=false;q('date').disabled=false;q('arm').disabled=!supported;q('stop').hidden=true;q('test').disabled=!supported;release();}
+function countdown(){const ms=armed?target:Date.parse(q('date').value+':00+03:00');if(!Number.isFinite(ms)){q('count').textContent='—';return;}let remaining=ms-Date.now();if(remaining>0){let t=Math.ceil(remaining/1000),m=Math.floor(t/60),h=Math.floor(m/60);q('count').textContent=(h?String(h)+':'+String(m%60).padStart(2,'0'):String(m))+':'+String(t%60).padStart(2,'0');return;}
+q('count').textContent=finished?'انتهت التجربة':'حان الموعد';if(!armed)return;if(remaining < -60000){finished=true;reset();status('انقضى الموعد بدون تشغيل مؤكد. اختاري وقتاً جديداً.');return;}if(document.hidden)return;if(!ready){finished=true;reset();status('لم يتم تفعيل الصوت بنجاح قبل الموعد.');return;}
+armed=false;finished=true;q('test').disabled=true;status('جاري نطق الإعلان…');speak('مساء الخير. هذا إعلان تجريبي من أثر. حان موعد التنبيه الصوتي. نتمنى لك مساء جميلاً.',()=>status('أثر ينطق الإعلان الآن.'),()=>{reset();status('تم نطق الإعلان الصوتي من أثر.');},()=>{reset();status('لم يستطع المتصفح نطق الإعلان. جربي الصوت الآن.');});}
+q('arm').onclick=()=>{target=Date.parse(q('date').value+':00+03:00');if(!Number.isFinite(target)||target<=Date.now()){status('اختاري موعداً في المستقبل أولاً.');return;}armed=true;ready=false;finished=false;q('arm').disabled=true;q('date').disabled=true;q('test').disabled=true;q('stop').hidden=false;status('جاري تفعيل الصوت…');speak('تم تفعيل الإعلان الصوتي من أثر.',()=>{ready=true;status('تم تفعيل الصوت. خلّي الصفحة مفتوحة لين الموعد.');},()=>{q('test').disabled=false;},()=>{reset();status('تعذّر تشغيل الصوت. تحققي من مستوى الصوت وجربي مرة ثانية.');});keepAwake();countdown();};
+q('stop').onclick=()=>{if(synth)synth.cancel();finished=false;reset();status('تم إلغاء الموعد.');};
+q('test').onclick=()=>{q('test').disabled=true;speak('مساء الخير. هذا اختبار الصوت من أثر.',()=>status('جاري تشغيل الصوت…'),()=>{q('test').disabled=false;status(armed?'انتهت تجربة الصوت. الإعلان مفعّل للموعد.':'تم نطق التجربة.');},()=>{q('test').disabled=false;status('تعذّر النطق على هذا المتصفح.');});};
+q('date').addEventListener('input',()=>{finished=false;countdown();});document.addEventListener('visibilitychange',()=>{if(!document.hidden){keepAwake();countdown();}});window.addEventListener('pagehide',release);
+if(!supported){q('test').disabled=true;q('arm').disabled=true;status('هذا المتصفح لا يدعم النطق الصوتي.');}countdown();setInterval(countdown,250);
+})();</script></body></html>
